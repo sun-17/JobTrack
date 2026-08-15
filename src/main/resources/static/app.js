@@ -1,6 +1,21 @@
 // JobTrack Frontend Application Logic
 const API_BASE = '/api';
 
+// Active Session Counter to prevent in-flight API responses from populating stale data after logout
+let activeSessionId = 0;
+let isLoggingOut = false;
+
+// Debug logging helper function
+function logDebug(funcName, stage = 'CALL') {
+    const isAfterLogout = isLoggingOut ? 'AFTER_LOGOUT' : 'BEFORE_LOGOUT';
+    console.log(`[DEBUG_INSTRUMENT] Function: ${funcName} | Stage: ${stage} | State: ${isAfterLogout} | UserID: ${state.user?.id || 'null'} | AppsCount: ${state.applications?.length || 0} | NotifsCount: ${state.notifications?.length || 0} | SessionID: ${activeSessionId}`);
+}
+
+function logDOMAssignment(elementId, value) {
+    const isAfterLogout = isLoggingOut ? 'AFTER_LOGOUT' : 'BEFORE_LOGOUT';
+    console.log(`[DEBUG_DOM_ASSIGN] Element: #${elementId} = "${value}" | State: ${isAfterLogout} | UserID: ${state.user?.id || 'null'} | SessionID: ${activeSessionId}`);
+}
+
 // Application State
 let state = {
     user: null,
@@ -17,8 +32,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initEventListeners();
     checkCurrentUser();
     checkUrlResetToken();
-    loadApplications();
-    loadNotifications();
     performJobSearch('Java', 'Mumbai');
 });
 
@@ -35,24 +48,114 @@ function checkUrlResetToken() {
 
 // Authentication State Check
 async function checkCurrentUser() {
+    logDebug('checkCurrentUser', 'ENTER');
+    const currentSession = activeSessionId;
     try {
         const response = await fetch(`${API_BASE}/auth/me`);
+        if (currentSession !== activeSessionId) return;
+
         if (response.ok) {
-            state.user = await response.json();
+            const userData = await response.json();
+            if (currentSession !== activeSessionId) return;
+
+            state.user = userData;
+            logDebug('checkCurrentUser', 'USER_SET');
             updateAuthUI();
+            loadApplications();
             loadNotifications();
         } else {
-            state.user = null;
-            updateAuthUI();
+            if (currentSession !== activeSessionId) return;
+            clearUserState();
         }
     } catch (e) {
         console.warn('Auth check error:', e);
-        state.user = null;
-        updateAuthUI();
+        if (currentSession === activeSessionId) {
+            clearUserState();
+        }
     }
 }
 
+// Clear all user-bound state, DOM elements, dashboard counters, badges, and storage on logout or unauthenticated session
+function clearUserState() {
+    logDebug('clearUserState', 'ENTER');
+    activeSessionId++;
+
+    state.user = null;
+    state.applications = [];
+    state.notifications = [];
+
+    // Direct hard-reset of all dashboard statistic counters
+    const statTotal = document.getElementById('stat-total');
+    if (statTotal) { statTotal.textContent = '0'; logDOMAssignment('stat-total', '0'); }
+    
+    const statApplied = document.getElementById('stat-applied');
+    if (statApplied) { statApplied.textContent = '0'; logDOMAssignment('stat-applied', '0'); }
+
+    const statInterviewing = document.getElementById('stat-interviewing');
+    if (statInterviewing) { statInterviewing.textContent = '0'; logDOMAssignment('stat-interviewing', '0'); }
+
+    const statOffer = document.getElementById('stat-offer');
+    if (statOffer) { statOffer.textContent = '0'; logDOMAssignment('stat-offer', '0'); }
+
+    const appCountBadge = document.getElementById('app-count-badge');
+    if (appCountBadge) { appCountBadge.textContent = '0'; logDOMAssignment('app-count-badge', '0'); }
+
+    // Direct hard-reset of notification bell & count badge
+    const notifCountBadge = document.getElementById('notif-count-badge');
+    if (notifCountBadge) {
+        notifCountBadge.textContent = '0';
+        notifCountBadge.style.display = 'none';
+        logDOMAssignment('notif-count-badge', '0');
+    }
+
+    const notifList = document.getElementById('notif-list');
+    if (notifList) {
+        notifList.innerHTML = `<p style="text-align: center; color: var(--text-muted); padding: 1.5rem;">No reminders yet.</p>`;
+    }
+
+    // Direct hard-reset of Recent Applications table
+    const recentAppsTbody = document.getElementById('recent-apps-tbody');
+    if (recentAppsTbody) {
+        recentAppsTbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem;">No applications saved yet. Click "Add Application" or search jobs to begin!</td></tr>`;
+    }
+
+    // Direct hard-reset of Applications grid
+    const appsGrid = document.getElementById('applications-grid');
+    if (appsGrid) {
+        appsGrid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 3rem; background: var(--bg-card); border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+            <i class="fa-solid fa-folder-open fa-3x" style="margin-bottom: 1rem; color: var(--text-dim);"></i>
+            <p>No applications found. Please login to view your application tracking board.</p>
+        </div>`;
+    }
+
+    // Clear form inputs
+    const loginForm = document.getElementById('login-form');
+    if (loginForm) loginForm.reset();
+    const signupForm = document.getElementById('signup-form');
+    if (signupForm) signupForm.reset();
+
+    // Clear browser storage
+    try {
+        localStorage.clear();
+        sessionStorage.clear();
+    } catch (e) {
+        console.warn('Storage clear error:', e);
+    }
+
+    // Update Header & Auth UI
+    updateAuthUI();
+
+    // Reset & Hide Notification Popover
+    const notifPopover = document.getElementById('notif-popover');
+    if (notifPopover) notifPopover.classList.remove('active');
+
+    // Close open modals
+    closeModal();
+    closeAIPlanModal();
+}
+
 function updateAuthUI() {
+    logDebug('updateAuthUI', 'ENTER');
     const authActions = document.getElementById('auth-actions');
     const userWidget = document.getElementById('user-profile-widget');
     const userNameDisplay = document.getElementById('user-name-display');
@@ -86,6 +189,7 @@ function initNavigation() {
 }
 
 function switchTab(tabId) {
+    logDebug('switchTab', `Tab: ${tabId}`);
     state.activeTab = tabId;
     
     document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -104,7 +208,7 @@ function switchTab(tabId) {
         }
     });
 
-    if (tabId === 'dashboard-tab' || tabId === 'applications-tab') {
+    if (state.user && (tabId === 'dashboard-tab' || tabId === 'applications-tab')) {
         loadApplications();
     }
 }
@@ -192,11 +296,28 @@ function initEventListeners() {
 
 // --- NOTIFICATION LOGIC ---
 async function loadNotifications() {
+    logDebug('loadNotifications', 'ENTER');
+    if (!state.user) {
+        state.notifications = [];
+        renderNotifications();
+        updateUnreadCountBadge();
+        return;
+    }
+
+    const currentSession = activeSessionId;
+
     try {
         const res = await fetch(`${API_BASE}/notifications`);
+        if (res.status === 401) {
+            clearUserState();
+            return;
+        }
         if (!res.ok) return;
 
-        state.notifications = await res.json();
+        const data = await res.json();
+        if (!state.user || currentSession !== activeSessionId) return;
+
+        state.notifications = data;
         renderNotifications();
         updateUnreadCountBadge();
     } catch (e) {
@@ -205,10 +326,11 @@ async function loadNotifications() {
 }
 
 function renderNotifications() {
+    logDebug('renderNotifications', 'ENTER');
     const list = document.getElementById('notif-list');
     if (!list) return;
 
-    if (!state.notifications || state.notifications.length === 0) {
+    if (!state.user || !state.notifications || state.notifications.length === 0) {
         list.innerHTML = `<p style="text-align: center; color: var(--text-muted); padding: 1.5rem;">No reminders yet.</p>`;
         return;
     }
@@ -223,15 +345,26 @@ function renderNotifications() {
 }
 
 function updateUnreadCountBadge() {
+    logDebug('updateUnreadCountBadge', 'ENTER');
     const badge = document.getElementById('notif-count-badge');
     if (!badge) return;
+
+    if (!state.user) {
+        badge.style.display = 'none';
+        badge.textContent = '0';
+        logDOMAssignment('notif-count-badge', '0');
+        return;
+    }
 
     const unread = state.notifications.filter(n => !n.read).length;
     if (unread > 0) {
         badge.textContent = unread;
         badge.style.display = 'inline-block';
+        logDOMAssignment('notif-count-badge', unread.toString());
     } else {
         badge.style.display = 'none';
+        badge.textContent = '0';
+        logDOMAssignment('notif-count-badge', '0');
     }
 }
 
@@ -547,7 +680,10 @@ async function handleLoginSubmit(e) {
 
         const data = await response.json();
         if (response.ok) {
+            isLoggingOut = false;
+            activeSessionId++;
             state.user = data;
+            logDebug('handleLoginSubmit', 'SUCCESS');
             updateAuthUI();
             closeAuthModal();
             showToast(`Welcome back, ${state.user.name}!`, 'success');
@@ -576,7 +712,10 @@ async function handleSignupSubmit(e) {
 
         const data = await response.json();
         if (response.ok) {
+            isLoggingOut = false;
+            activeSessionId++;
             state.user = data;
+            logDebug('handleSignupSubmit', 'SUCCESS');
             updateAuthUI();
             closeAuthModal();
             showToast(`Account created! Welcome, ${state.user.name}!`, 'success');
@@ -591,30 +730,53 @@ async function handleSignupSubmit(e) {
 }
 
 async function handleLogout() {
+    logDebug('handleLogout', 'ENTER');
+    isLoggingOut = true;
     try {
         await fetch(`${API_BASE}/auth/logout`, { method: 'POST' });
-        state.user = null;
-        updateAuthUI();
-        showToast('Logged out successfully', 'info');
-        loadApplications();
     } catch (e) {
         console.error('Logout error:', e);
+    } finally {
+        clearUserState();
+        showToast('Logged out successfully', 'info');
+        openAuthModal();
+        switchAuthTab('login');
     }
 }
 
 // --- API CALLS & CRUD ---
 async function loadApplications() {
+    logDebug('loadApplications', 'ENTER');
+    if (!state.user) {
+        state.applications = [];
+        updateDashboardStats();
+        renderRecentApplicationsTable();
+        renderApplications();
+        return;
+    }
+
+    const currentSession = activeSessionId;
+
     try {
         const response = await fetch(`${API_BASE}/applications`);
+        if (response.status === 401) {
+            clearUserState();
+            return;
+        }
         if (!response.ok) throw new Error('Failed to fetch applications');
         
-        state.applications = await response.json();
+        const data = await response.json();
+
+        // Check if user logged out or session changed while request was in-flight
+        if (!state.user || currentSession !== activeSessionId) return;
+
+        state.applications = data;
+        logDebug('loadApplications', 'DATA_LOADED');
         updateDashboardStats();
         renderRecentApplicationsTable();
         renderApplications();
     } catch (error) {
         console.error('Error loading applications:', error);
-        showToast('Unable to connect to database API', 'error');
     }
 }
 
@@ -725,25 +887,33 @@ async function deleteApplication(id) {
 
 // --- UI RENDER FUNCTIONS ---
 function updateDashboardStats() {
-    const apps = state.applications;
+    logDebug('updateDashboardStats', 'ENTER');
+    const apps = state.user ? state.applications : [];
     
-    document.getElementById('stat-total').textContent = apps.length;
-    document.getElementById('app-count-badge').textContent = apps.length;
+    const statTotal = document.getElementById('stat-total');
+    const appCountBadge = document.getElementById('app-count-badge');
+    const statApplied = document.getElementById('stat-applied');
+    const statInterviewing = document.getElementById('stat-interviewing');
+    const statOffer = document.getElementById('stat-offer');
+
+    if (statTotal) { statTotal.textContent = apps.length; logDOMAssignment('stat-total', apps.length.toString()); }
+    if (appCountBadge) { appCountBadge.textContent = apps.length; logDOMAssignment('app-count-badge', apps.length.toString()); }
 
     const applied = apps.filter(a => a.status === 'APPLIED').length;
     const interviewing = apps.filter(a => a.status === 'INTERVIEWING').length;
     const offer = apps.filter(a => a.status === 'OFFER').length;
 
-    document.getElementById('stat-applied').textContent = applied;
-    document.getElementById('stat-interviewing').textContent = interviewing;
-    document.getElementById('stat-offer').textContent = offer;
+    if (statApplied) { statApplied.textContent = applied; logDOMAssignment('stat-applied', applied.toString()); }
+    if (statInterviewing) { statInterviewing.textContent = interviewing; logDOMAssignment('stat-interviewing', interviewing.toString()); }
+    if (statOffer) { statOffer.textContent = offer; logDOMAssignment('stat-offer', offer.toString()); }
 }
 
 function renderRecentApplicationsTable() {
+    logDebug('renderRecentApplicationsTable', 'ENTER');
     const tbody = document.getElementById('recent-apps-tbody');
     if (!tbody) return;
 
-    if (state.applications.length === 0) {
+    if (!state.user || state.applications.length === 0) {
         tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem;">No applications saved yet. Click "Add Application" or search jobs to begin!</td></tr>`;
         return;
     }
@@ -808,8 +978,17 @@ function renderJobSearchResults() {
 }
 
 function renderApplications() {
+    logDebug('renderApplications', 'ENTER');
     const grid = document.getElementById('applications-grid');
     if (!grid) return;
+
+    if (!state.user || state.applications.length === 0) {
+        grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 3rem; background: var(--bg-card); border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+            <i class="fa-solid fa-folder-open fa-3x" style="margin-bottom: 1rem; color: var(--text-dim);"></i>
+            <p>No applications found. Please login to view your application tracking board.</p>
+        </div>`;
+        return;
+    }
 
     let filtered = state.applications;
     if (state.currentFilter !== 'ALL') {
