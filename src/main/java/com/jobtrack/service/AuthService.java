@@ -47,12 +47,22 @@ public class AuthService {
         this.passwordEncoder = new BCryptPasswordEncoder();
     }
 
+    public static final String EMAIL_REGEX = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
+
     public User signup(String name, String email, String plainPassword) {
         if (email == null || email.trim().isEmpty() || plainPassword == null || plainPassword.trim().isEmpty()) {
             throw new IllegalArgumentException("Email and password are required.");
         }
 
         String cleanedEmail = email.trim().toLowerCase();
+        if (!cleanedEmail.matches(EMAIL_REGEX)) {
+            throw new IllegalArgumentException("Please enter a valid email address.");
+        }
+
+        if (plainPassword.trim().length() < 6) {
+            throw new IllegalArgumentException("Password must be at least 6 characters long.");
+        }
+
         if (userRepository.existsByEmail(cleanedEmail)) {
             throw new IllegalArgumentException("An account with email '" + cleanedEmail + "' already exists.");
         }
@@ -110,7 +120,11 @@ public class AuthService {
 
     public boolean resetPassword(String tokenStr, String newPlainPassword) {
         if (tokenStr == null || tokenStr.trim().isEmpty() || newPlainPassword == null || newPlainPassword.trim().isEmpty()) {
-            return false;
+            throw new IllegalArgumentException("Token and new password are required.");
+        }
+
+        if (newPlainPassword.trim().length() < 6) {
+            throw new IllegalArgumentException("Password must be at least 6 characters long.");
         }
 
         Optional<PasswordResetToken> tokenOpt = tokenRepository.findByToken(tokenStr.trim());

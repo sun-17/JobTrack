@@ -108,14 +108,20 @@ public class AuthController {
         String token = request.get("token");
         String newPassword = request.get("newPassword");
 
-        boolean success = authService.resetPassword(token, newPassword);
-        if (success) {
-            Map<String, String> res = new HashMap<>();
-            res.put("message", "Password updated successfully. You can now login with your new password.");
-            return ResponseEntity.ok(res);
-        } else {
+        try {
+            boolean success = authService.resetPassword(token, newPassword);
+            if (success) {
+                Map<String, String> res = new HashMap<>();
+                res.put("message", "Password updated successfully. You can now login with your new password.");
+                return ResponseEntity.ok(res);
+            } else {
+                Map<String, String> err = new HashMap<>();
+                err.put("error", "Invalid, expired, or already used password reset token.");
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(err);
+            }
+        } catch (IllegalArgumentException e) {
             Map<String, String> err = new HashMap<>();
-            err.put("error", "Invalid, expired, or already used password reset token.");
+            err.put("error", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(err);
         }
     }

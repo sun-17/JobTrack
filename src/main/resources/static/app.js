@@ -462,6 +462,11 @@ async function handleResetPasswordSubmit(e) {
         return;
     }
 
+    if (newPassword.length < 6) {
+        showToast('Password must be at least 6 characters long', 'error');
+        return;
+    }
+
     if (newPassword !== confirmPassword) {
         showToast('New password and confirmation password do not match', 'error');
         return;
@@ -702,6 +707,17 @@ async function handleSignupSubmit(e) {
     const name = document.getElementById('signup-name').value;
     const email = document.getElementById('signup-email').value;
     const password = document.getElementById('signup-password').value;
+    const confirmPassword = document.getElementById('signup-confirm-password')?.value || '';
+
+    if (password.length < 6) {
+        showToast('Password must be at least 6 characters long', 'error');
+        return;
+    }
+
+    if (password !== confirmPassword) {
+        showToast('Password and Confirm Password do not match', 'error');
+        return;
+    }
 
     try {
         const response = await fetch(`${API_BASE}/auth/signup`, {

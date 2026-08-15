@@ -341,9 +341,13 @@
                     <label for="signup-email">Email Address *</label>
                     <input type="email" id="signup-email" placeholder="name@example.com" required>
                 </div>
-                <div class="form-group" style="margin-bottom: 1.5rem;">
+                <div class="form-group" style="margin-bottom: 1rem;">
                     <label for="signup-password">Password *</label>
-                    <input type="password" id="signup-password" placeholder="Min 6 characters" required>
+                    <input type="password" id="signup-password" placeholder="Min 6 characters" minlength="6" required>
+                </div>
+                <div class="form-group" style="margin-bottom: 1.5rem;">
+                    <label for="signup-confirm-password">Confirm Password *</label>
+                    <input type="password" id="signup-confirm-password" placeholder="••••••••" minlength="6" required>
                 </div>
                 <button type="submit" class="btn btn-primary" style="width: 100%;">
                     <i class="fa-solid fa-user-plus"></i> Create Account
@@ -369,11 +373,11 @@
                 <input type="hidden" id="reset-token">
                 <div class="form-group" style="margin-bottom: 1rem;">
                     <label for="reset-new-password">New Password *</label>
-                    <input type="password" id="reset-new-password" placeholder="••••••••" required>
+                    <input type="password" id="reset-new-password" placeholder="Min 6 characters" minlength="6" required>
                 </div>
                 <div class="form-group" style="margin-bottom: 1.5rem;">
                     <label for="reset-confirm-password">Confirm New Password *</label>
-                    <input type="password" id="reset-confirm-password" placeholder="••••••••" required>
+                    <input type="password" id="reset-confirm-password" placeholder="••••••••" minlength="6" required>
                 </div>
                 <button type="submit" class="btn btn-primary" style="width: 100%;">
                     <i class="fa-solid fa-key"></i> Update Password
